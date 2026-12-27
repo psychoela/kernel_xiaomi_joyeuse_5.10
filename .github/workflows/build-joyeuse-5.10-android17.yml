@@ -130,6 +130,35 @@ jobs:
 
           with open("arch/arm64/configs/vendor/nethunter.config", "a") as f:
               f.write("\nCONFIG_TOUCHSCREEN_NT36XXX_SPI=y\n")
+
+          # Suspend/resume the touch chip together with the display
+          ids = "static const struct spi_device_id nvt_spi_id[] = {"
+          rep(d + "nt36xxx.c", ids,
+              "static void nvt_spi_screen_on(struct work_struct *work)\n{\n"
+              "\tif (!bTouchIsAwake)\n"
+              "\t\tnvt_spi_resume(&nvt_spi_data->client->dev);\n}\n"
+              "static DECLARE_DELAYED_WORK(nvt_spi_screen_work, nvt_spi_screen_on);\n\n"
+              "void nvt_spi_screen_event(bool on);\n"
+              "void nvt_spi_screen_event(bool on)\n{\n"
+              "\tif (!nvt_spi_data || !nvt_spi_data->fw_ver)\n\t\treturn;\n"
+              "\tif (on) {\n"
+              "\t\tschedule_delayed_work(&nvt_spi_screen_work, msecs_to_jiffies(500));\n"
+              "\t} else {\n"
+              "\t\tcancel_delayed_work_sync(&nvt_spi_screen_work);\n"
+              "\t\tnvt_spi_suspend(&nvt_spi_data->client->dev);\n\t}\n}\n\n" + ids)
+
+          found = set()
+          for p in pathlib.Path(".").rglob("dsi_display.c"):
+              s = p.read_text()
+              for name, on in (("enable", "true"), ("disable", "false")):
+                  head = f"int dsi_display_{name}(struct dsi_display *display)\n{{\n"
+                  if s.count(head) == 1:
+                      s = s.replace(head, "void nvt_spi_screen_event(bool on);\n\n" + head
+                                    + f"\tnvt_spi_screen_event({on});\n")
+                      found.add(name)
+              p.write_text(s)
+              print("patched", p)
+          assert found == {"enable", "disable"}, f"display hooks not found: {found}"
           PY
 
       - name: Configure kernel (gki_defconfig + joyeuse_5.10.config)
