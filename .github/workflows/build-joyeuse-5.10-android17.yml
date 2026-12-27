@@ -21,9 +21,11 @@ on:
   push:
     branches:
       - android17-5.10-joyeuse
+      - nethunter-510
     paths:
       - .github/workflows/build-joyeuse-5.10-android17.yml
       - arch/arm64/configs/vendor/joyeuse_5.10.config
+      - arch/arm64/configs/vendor/nethunter.config
       - fs/susfs*
       - fs/Kconfig.susfs
       - drivers/**
@@ -88,11 +90,23 @@ jobs:
           set -euo pipefail
           make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- gki_defconfig
           scripts/kconfig/merge_config.sh -m -O out \
-            out/.config arch/arm64/configs/vendor/joyeuse_5.10.config
+            out/.config arch/arm64/configs/vendor/joyeuse_5.10.config \
+            arch/arm64/configs/vendor/nethunter.config
           make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           bash ci/verify-config.sh out/.config
           cp out/.config dist/kernel/config
           cp out/.config logs/config
+          # Report NetHunter options dropped by olddefconfig
+          : > logs/nethunter-missing.txt
+          while read -r opt; do
+            grep -qx "$opt" out/.config || echo "$opt" >> logs/nethunter-missing.txt
+          done < <(grep '^CONFIG_' arch/arm64/configs/vendor/nethunter.config)
+          if [[ -s logs/nethunter-missing.txt ]]; then
+            echo "::warning::Some NetHunter options were dropped"
+            cat logs/nethunter-missing.txt
+          else
+            echo "All NetHunter options are enabled"
+          fi
 
       - name: Stage 1 - Compile kernel Image and Image.gz
         id: build_image
