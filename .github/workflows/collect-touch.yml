@@ -1,0 +1,46 @@
+name: Collect touch sources
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [nethunter-510]
+    paths: [.github/workflows/collect-touch.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: k510
+
+      - uses: actions/checkout@v4
+        with:
+          repository: clarencekopitiam/kernel_xiaomi_sm6250
+          ref: 15-kinesis-sigma
+          path: k414
+
+      - name: Collect touch drivers and device tree files
+        run: |
+          mkdir out
+          for k in k510 k414; do
+            (
+              cd "$k"
+              {
+                find drivers/input/touchscreen -maxdepth 1 \( -name Kconfig -o -name Makefile -o -name '*nt36*' -o -iname '*nvt*' \)
+                find drivers/input/touchscreen techpack -type d \( -iname '*nt36*' -o -iname '*nvt*' -o -iname '*novatek*' \) 2>/dev/null
+                grep -rliE 'novatek|nvt-ts|focaltech' arch/arm64/boot/dts 2>/dev/null
+                ls arch/arm64/boot/dts/qcom/*joyeuse* arch/arm64/boot/dts/qcom/atoll-5.10* 2>/dev/null
+              } | sort -u > ../out/$k-files.txt
+              tar -czf ../out/$k.tar.gz -T ../out/$k-files.txt
+            )
+            echo "== $k"; cat out/$k-files.txt
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: touch-sources
+          path: out/
