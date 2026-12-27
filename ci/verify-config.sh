@@ -92,7 +92,8 @@ require_y CONFIG_VIDEO_QCOM_VENUS
 require_y CONFIG_LEDS_QPNP_FLASH_V2
 require_y CONFIG_USB_PD_POLICY
 require_y CONFIG_MSM_BT_POWER
-require_y CONFIG_SND_SOC_TAS2562
+# TAS2562 comes from techpack/audio; joyeuse_5.10.config disables the mainline symbol
+require_not_y CONFIG_SND_SOC_TAS2562
 require_y CONFIG_QCOM_Q6V5_PAS
 
 # Android 17 core
