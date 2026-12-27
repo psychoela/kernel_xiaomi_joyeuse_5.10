@@ -85,6 +85,11 @@ jobs:
           mkdir -p out logs dist/kernel dist/dtbs dist/apatch dist/anykernel3
           ccache -z || true
 
+      - name: Rename ath9k HTC symbols (clash with qcacld)
+        run: |
+          echo 'ccflags-y += -Dhtc_connect_service=ath9k_htc_connect_service -Dhtc_start=ath9k_htc_start -Dhtc_stop=ath9k_htc_stop' \
+            >> drivers/net/wireless/ath/ath9k/Makefile
+
       - name: Configure kernel (gki_defconfig + joyeuse_5.10.config)
         run: |
           set -euo pipefail
