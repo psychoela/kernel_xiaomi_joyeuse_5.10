@@ -90,6 +90,48 @@ jobs:
           echo 'ccflags-y += -Dhtc_connect_service=a9hst_connect_service -Dhtc_start=a9hst_start -Dhtc_stop=a9hst_stop' \
             >> drivers/net/wireless/ath/ath9k/Makefile
 
+      - name: Enable Novatek NT36675 touch
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          def rep(path, old, new):
+              p = pathlib.Path(path)
+              s = p.read_text()
+              assert s.count(old) == 1, f"{path}: expected one match for {old!r}, got {s.count(old)}"
+              p.write_text(s.replace(old, new))
+
+          dts = "arch/arm64/boot/dts/qcom/cust-atoll-ab.dts"
+          rep(dts, 'compatible = "focaltech,fts";', 'compatible = "novatek,NVT-ts";')
+          rep(dts, "focaltech,display-coords = <0 0 1080 2400>;",
+              "focaltech,display-coords = <0 0 1080 2400>;\n"
+              "\t\tnovatek,reset-gpio = <&tlmm 8 0x00>;\n"
+              "\t\tnovatek,irq-gpio = <&tlmm 9 0x2001>;\n"
+              "\t\tnovatek,swrst-n8-addr = <0x03F0FE>;\n"
+              "\t\tnovatek,spi-rd-fast-addr = <0x03F310>;")
+
+          d = "drivers/input/touchscreen/nt36xxx/"
+          rep(d + "nt36xxx.h", '"novatek_spi_fw.bin"', '"novatek_ts_tianma_fw.bin"')
+
+          # Start the touch chip from probe: this kernel has no panel event notifier
+          sig = "static int32_t nvt_spi_probe(struct spi_device *client)\n{"
+          rep(d + "nt36xxx.c", sig,
+              "static void nvt_spi_boot_init(struct work_struct *work)\n{\n"
+              "\tif (nvt_spi_late_probe(nvt_spi_data->client))\n"
+              "\t\tNVT_ERR(\"boot init failed\\n\");\n}\n"
+              "static DECLARE_DELAYED_WORK(nvt_spi_boot_work, nvt_spi_boot_init);\n\n" + sig)
+
+          p = pathlib.Path(d + "nt36xxx.c")
+          s = p.read_text()
+          start = s.index(sig)
+          end = 'NVT_LOG("end\\n");\n\treturn 0;'
+          i = s.index(end, start)
+          s = s[:i] + "schedule_delayed_work(&nvt_spi_boot_work, msecs_to_jiffies(14000));\n\t" + s[i:]
+          p.write_text(s)
+
+          with open("arch/arm64/configs/vendor/nethunter.config", "a") as f:
+              f.write("\nCONFIG_TOUCHSCREEN_NT36XXX_SPI=y\n")
+          PY
+
       - name: Configure kernel (gki_defconfig + joyeuse_5.10.config)
         run: |
           set -euo pipefail
